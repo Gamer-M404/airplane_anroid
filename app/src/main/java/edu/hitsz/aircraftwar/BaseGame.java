@@ -69,7 +69,12 @@ public final class BaseGame extends SurfaceView implements SurfaceHolder.Callbac
     @Override public void run() {
         while (running) {
             long start = SystemClock.uptimeMillis();
+            synchronized (inputLock) {
+                if (pendingMove) { engine.moveHero(pendingX, pendingY); pendingMove = false; }
+            }
+            engine.step();
             GameSnapshot snapshot = engine.snapshot();
+            if (!snapshot.gameOver()) backgroundOffset = (backgroundOffset + 2) % Playfield.HEIGHT;
             Canvas canvas = null;
             try {
                 if (!running || !getHolder().getSurface().isValid()) break;
@@ -122,6 +127,29 @@ public final class BaseGame extends SurfaceView implements SurfaceHolder.Callbac
         }
         paint.clearShadowLayer();
         canvas.restoreToCount(saved);
+    }
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) pointerId = event.getPointerId(0);
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) {
+            pointerId = -1;
+            if (action == MotionEvent.ACTION_UP) performClick();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(event.getActionIndex()) == pointerId) {
+            pointerId = -1;
+            return true;
+        }
+        int index = event.findPointerIndex(pointerId);
+        if (index < 0) return true;
+        float width = getWidth() - getPaddingLeft() - getPaddingRight();
+        float height = getHeight() - getPaddingTop() - getPaddingBottom();
+        float scale = Math.min(width / Playfield.WIDTH, height / Playfield.HEIGHT);
+        if (scale <= 0) return true;
+        float x = (event.getX(index) - getPaddingLeft() - (width - Playfield.WIDTH * scale) / 2) / scale;
+        float y = (event.getY(index) - getPaddingTop() - (height - Playfield.HEIGHT * scale) / 2) / scale;
+        synchronized (inputLock) { pendingX = x; pendingY = y; pendingMove = true; }
+        return true;
     }
     private void clearInput() {
         pointerId = -1;
